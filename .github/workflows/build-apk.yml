@@ -30,7 +30,7 @@ jobs:
           sed -i 's/ext.kotlin_version = "[^"]*"/ext.kotlin_version = "1.9.24"/' android/build.gradle || true
           sed -i -E 's/kotlin.android" version "[0-9.]+"/kotlin.android" version "1.9.24"/' android/settings.gradle
           sed -i -E 's/com.android.application" version "[0-9.]+"/com.android.application" version "8.5.2"/' android/settings.gradle
-          sed -i 's/compileSdk = [0-9]*/compileSdk = 35/' android/app/build.gradle
+          sed -i -E 's/compileSdk(Version)? *= .*/compileSdk = 35/' android/app/build.gradle
           sed -i 's/gradle-[0-9.]*-all.zip/gradle-8.7-all.zip/' android/gradle/wrapper/gradle-wrapper.properties
           echo "--- settings.gradle ---"
           cat android/settings.gradle
