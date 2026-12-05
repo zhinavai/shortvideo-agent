@@ -91,7 +91,7 @@ class _SettingsPageState extends State<SettingsPage> {
         const Divider(),
         ListTile(
           leading: const Icon(Icons.key),
-          title: const Text(kBuildKey.isNotEmpty ? 'API Key：已内置' : 'API Key：更换'),
+          title: Text(kBuildKey.isNotEmpty ? 'API Key：已内置' : 'API Key：更换'),
           onTap: () {
             final ctrl = TextEditingController(text: _manualKey ?? '');
             showDialog(
