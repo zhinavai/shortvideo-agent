@@ -9,7 +9,7 @@ import 'package:path_provider/path_provider.dart';
 class UpdateService {
   // ⚠️ 把"你的用户名"换成你的GitHub用户名
   static const String versionUrl =
-      'https://github.com/你的用户名/shortvideo-agent/releases/download/latest/version.json';
+      'https://github.com/zhinavai/shortvideo-agent/releases/download/latest/version.json';
 
   static bool _checking = false;
 
