@@ -36,23 +36,34 @@ jobs:
       - name: 安装依赖
         run: flutter pub get
 
-      # 配置安卓权限和应用名（新增了麦克风+语音识别权限，语音输入需要）
+      # 配置安卓权限和应用名
       - name: 配置安卓权限
         run: |
-          sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n<uses-permission android:name="android.permission.RECORD_AUDIO"/>\n<queries>\n  <intent><action android:name="android.speech.RecognitionService"/></intent>\n</queries>\n\n<application|' android/app/src/main/AndroidManifest.xml
+          sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n<uses-permission android:name="android.permission.RECORD_AUDIO"/>\n<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>\n<queries>\n <intent><action android:name="android.speech.RecognitionService"/></intent>\n</queries>\n\n<application|' android/app/src/main/AndroidManifest.xml
           sed -i 's|android:label="shortvideo_agent"|android:label="短视频Agent"|' android/app/src/main/AndroidManifest.xml
 
       - name: 编译APK（注入API Key）
         run: flutter build apk --release --dart-define=ZHIPU_API_KEY=${{ secrets.ZHIPU_API_KEY }}
 
+      - name: 生成版本信息
+        run: |
+          VERSION=$(grep '^version:' pubspec.yaml | awk '{print $2}' | cut -d'+' -f1)
+          cat > version.json << EOF
+          {"version": "$VERSION", "url": "https://github.com/你的用户名/shortvideo-agent/releases/download/latest/app-release.apk", "note": "修复问题，优化体验"}
+          EOF
+
       - name: 上传APK
         uses: actions/upload-artifact@v4
         with:
           name: app-release
-          path: build/app/outputs/flutter-apk/app-release.apk
+          path: |
+            build/app/outputs/flutter-apk/app-release.apk
+            version.json
 
       - name: 发布到Releases
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          files: build/app/outputs/flutter-apk/app-release.apk
+          files: |
+            build/app/outputs/flutter-apk/app-release.apk
+            version.json
