@@ -3,18 +3,24 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'services/api.dart';
 import 'services/model_config.dart';
 import 'services/storage.dart';
+import 'services/update_service.dart';
 import 'pages/home.dart';
 import 'pages/onboarding.dart';
 
 void main() => runApp(const MyApp());
 
+/// 全局导航Key，供更新弹窗在任何页面弹出
+final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
+
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: '短视频Agent',
       debugShowCheckedModeBanner: false,
+      navigatorKey: navigatorKey,
       theme: ThemeData(useMaterial3: true, colorSchemeSeed: const Color(0xFF6C5CE7)),
       home: const SplashGate(),
     );
@@ -23,6 +29,7 @@ class MyApp extends StatelessWidget {
 
 class SplashGate extends StatefulWidget {
   const SplashGate({super.key});
+
   @override
   State<SplashGate> createState() => _SplashGateState();
 }
@@ -43,6 +50,7 @@ class _SplashGateState extends State<SplashGate> {
       ModelConfig.loadPref(),
       ModelConfig.loadUsage(),
     ]);
+
     final manualKey = await Storage.loadManualKey();
     setManualKey(manualKey);
 
@@ -56,9 +64,11 @@ class _SplashGateState extends State<SplashGate> {
     final hasProfile = (await Storage.loadProfile()).isNotEmpty;
 
     if (!mounted) return;
+
     Widget next = !keyOk
         ? const KeySetupPage()
         : (hasProfile ? const AgentHome() : const OnboardingPage());
+
     Navigator.pushReplacement(
         context, MaterialPageRoute(builder: (_) => next));
 
@@ -66,6 +76,12 @@ class _SplashGateState extends State<SplashGate> {
       ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('📣 $_notice'), duration: const Duration(seconds: 4)));
     }
+
+    // 进入主界面后检查更新（有新版会弹窗，没有则静默）
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = navigatorKey.currentContext;
+      if (ctx != null) UpdateService.check(ctx);
+    });
   }
 
   @override
@@ -76,12 +92,14 @@ class _SplashGateState extends State<SplashGate> {
 // ── 无Key引导页 ──
 class KeySetupPage extends StatefulWidget {
   const KeySetupPage({super.key});
+
   @override
   State<KeySetupPage> createState() => _KeySetupPageState();
 }
 
 class _KeySetupPageState extends State<KeySetupPage> {
   final _ctrl = TextEditingController();
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -112,7 +130,9 @@ class _KeySetupPageState extends State<KeySetupPage> {
               Navigator.pushReplacement(
                   context,
                   MaterialPageRoute(
-                      builder: (_) => hasProfile ? const AgentHome() : const OnboardingPage()));
+                      builder: (_) => hasProfile
+                          ? const AgentHome()
+                          : const OnboardingPage()));
             },
             child: const Text('保存并继续'),
           ),
