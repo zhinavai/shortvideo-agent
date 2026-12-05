@@ -1,0 +1,254 @@
+name: Build APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.0'
+          channel: 'stable'
+
+      # 自动生成完整Flutter项目（含android目录、图标、权限配置）
+      - name: 生成项目骨架
+        run: flutter create . --project-name shortvideo_agent --org com.example --platforms=android
+
+      # 加入依赖
+      - name: 添加依赖库
+        run: flutter pub add http shared_preferences sqflite path_provider image_picker file_picker provider
+
+      # 写入APP代码（主程序）
+      - name: 写入代码文件
+        run: |
+          mkdir -p lib/pages lib/services
+          cat > lib/main.dart << 'EOF'
+          import 'package:flutter/material.dart';
+          import 'pages/settings_page.dart';
+
+          void main() => runApp(const MyApp());
+
+          class MyApp extends StatelessWidget {
+            const MyApp({super.key});
+            @override
+            Widget build(BuildContext context) {
+              return MaterialApp(
+                title: '短视频智能体',
+                theme: ThemeData(colorSchemeSeed: Colors.deepPurple, useMaterial3: true),
+                home: const HomePage(),
+              );
+            }
+          }
+
+          class HomePage extends StatefulWidget {
+            const HomePage({super.key});
+            @override
+            State<HomePage> createState() => _HomePageState();
+          }
+
+          class _HomePageState extends State<HomePage> {
+            int _index = 0;
+            final _pages = [
+              const Center(child: Text('🏠 首页（开发中）')),
+              const Center(child: Text('📝 创作（下一步开发）')),
+              const SettingsPage(),
+            ];
+            @override
+            Widget build(BuildContext context) {
+              return Scaffold(
+                body: _pages[_index],
+                bottomNavigationBar: NavigationBar(
+                  selectedIndex: _index,
+                  onDestinationSelected: (i) => setState(() => _index = i),
+                  destinations: const [
+                    NavigationDestination(icon: Icon(Icons.home), label: '首页'),
+                    NavigationDestination(icon: Icon(Icons.edit_note), label: '创作'),
+                    NavigationDestination(icon: Icon(Icons.settings), label: '设置'),
+                  ],
+                ),
+              );
+            }
+          }
+          EOF
+
+          cat > lib/services/ai_service.dart << 'EOF'
+          import 'dart:convert';
+          import 'package:http/http.dart' as http;
+          import 'package:shared_preferences/shared_preferences.dart';
+
+          class AiService {
+            static const _chatUrl = 'https://open.bigmodel.cn/api/paas/v4/chat/completions';
+            static const _imgUrl = 'https://open.bigmodel.cn/api/paas/v4/images/generations';
+
+            Future<String> _getKey() async {
+              final prefs = await SharedPreferences.getInstance();
+              return prefs.getString('zhipu_api_key') ?? '';
+            }
+
+            Future<String> chat(String prompt,
+                {List<Map<String, String>> history = const []}) async {
+              final key = await _getKey();
+              if (key.isEmpty) throw Exception('请先在设置页填写智谱API Key');
+              final res = await http.post(
+                Uri.parse(_chatUrl),
+                headers: {
+                  'Content-Type': 'application/json',
+                  'Authorization': 'Bearer $key',
+                },
+                body: jsonEncode({
+                  'model': 'glm-4-flash',
+                  'messages': [...history, {'role': 'user', 'content': prompt}],
+                  'temperature': 0.8,
+                }),
+              );
+              if (res.statusCode != 200) throw Exception('请求失败: ${res.statusCode}');
+              final data = jsonDecode(utf8.decode(res.bodyBytes));
+              return data['choices'][0]['message']['content'];
+            }
+
+            Future<String> chatWithImage(String prompt, String base64Image) async {
+              final key = await _getKey();
+              if (key.isEmpty) throw Exception('请先在设置页填写智谱API Key');
+              final res = await http.post(
+                Uri.parse(_chatUrl),
+                headers: {
+                  'Content-Type': 'application/json',
+                  'Authorization': 'Bearer $key',
+                },
+                body: jsonEncode({
+                  'model': 'glm-4v-flash',
+                  'messages': [
+                    {
+                      'role': 'user',
+                      'content': [
+                        {'type': 'image_url', 'image_url': {'url': base64Image}},
+                        {'type': 'text', 'text': prompt},
+                      ],
+                    }
+                  ],
+                }),
+              );
+              if (res.statusCode != 200) throw Exception('请求失败: ${res.statusCode}');
+              final data = jsonDecode(utf8.decode(res.bodyBytes));
+              return data['choices'][0]['message']['content'];
+            }
+
+            Future<String> generateImage(String prompt,
+                {String size = '1080x1920'}) async {
+              final key = await _getKey();
+              if (key.isEmpty) throw Exception('请先在设置页填写智谱API Key');
+              final res = await http.post(
+                Uri.parse(_imgUrl),
+                headers: {
+                  'Content-Type': 'application/json',
+                  'Authorization': 'Bearer $key',
+                },
+                body: jsonEncode({
+                  'model': 'cogview-3-flash',
+                  'prompt': prompt,
+                  'size': size,
+                }),
+              );
+              if (res.statusCode != 200) throw Exception('生图失败: ${res.statusCode}');
+              final data = jsonDecode(utf8.decode(res.bodyBytes));
+              return data['data'][0]['url'];
+            }
+          }
+          EOF
+
+          cat > lib/pages/settings_page.dart << 'EOF'
+          import 'package:flutter/material.dart';
+          import 'package:shared_preferences/shared_preferences.dart';
+
+          class SettingsPage extends StatefulWidget {
+            const SettingsPage({super.key});
+            @override
+            State<SettingsPage> createState() => _SettingsPageState();
+          }
+
+          class _SettingsPageState extends State<SettingsPage> {
+            final _keyController = TextEditingController();
+
+            @override
+            void initState() {
+              super.initState();
+              _loadKey();
+            }
+
+            Future<void> _loadKey() async {
+              final prefs = await SharedPreferences.getInstance();
+              setState(() {
+                _keyController.text = prefs.getString('zhipu_api_key') ?? '';
+              });
+            }
+
+            Future<void> _saveKey() async {
+              final prefs = await SharedPreferences.getInstance();
+              await prefs.setString('zhipu_api_key', _keyController.text.trim());
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('✅ 保存成功，Key只存在你手机本地')),
+                );
+              }
+            }
+
+            @override
+            Widget build(BuildContext context) {
+              return Scaffold(
+                appBar: AppBar(title: const Text('设置')),
+                body: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('智谱 API Key',
+                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                      const SizedBox(height: 8),
+                      TextField(
+                        controller: _keyController,
+                        obscureText: true,
+                        decoration: const InputDecoration(
+                          hintText: '粘贴你的API Key',
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      FilledButton(onPressed: _saveKey, child: const Text('保存')),
+                      const SizedBox(height: 24),
+                      const Text(
+                        '获取方式：open.bigmodel.cn 注册 → 右上角API Key → 复制',
+                        style: TextStyle(fontSize: 12, color: Colors.grey),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }
+          }
+          EOF
+
+      # 加网络和相册权限
+      - name: 配置安卓权限
+        run: |
+          sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO"/>\n    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>\n\n    <application|' android/app/src/main/AndroidManifest.xml
+          sed -i 's|android:label="shortvideo_agent"|android:label="短视频智能体"|' android/app/src/main/AndroidManifest.xml
+
+      - name: 编译APK
+        run: flutter build apk --release
+
+      - name: 上传APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-release
+          path: build/app/outputs/flutter-apk/app-release.apk
