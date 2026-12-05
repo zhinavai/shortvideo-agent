@@ -61,7 +61,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
       await Storage.saveProfile(profile);
       if (!mounted) return;
       Navigator.pushReplacement(
-          context, MaterialPageRoute(builder: (_) => const ProfileEditPage(profile: profile, fromOnboarding: true)));
+          context, MaterialPageRoute(builder: (_) => ProfileEditPage(profile: profile, fromOnboarding: true)));
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
