@@ -395,8 +395,15 @@ jobs:
       - name: 编译APK
         run: flutter build apk --release
 
-      - name: 上传APK
+            - name: 上传APK
         uses: actions/upload-artifact@v4
         with:
           name: app-release
           path: build/app/outputs/flutter-apk/app-release.apk
+
+      - name: 发布到Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          files: build/app/outputs/flutter-apk/app-release.apk
+
