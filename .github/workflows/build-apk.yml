@@ -24,6 +24,11 @@ jobs:
       # 自动生成完整Flutter项目（含android目录、图标、权限配置）
       - name: 生成项目骨架
         run: flutter create . --project-name shortvideo_agent --org com.example --platforms=android
+            # 升级Kotlin版本（匹配新版插件要求）
+      - name: 升级Kotlin版本
+        run: |
+          sed -i 's/org.jetbrains.kotlin.android" version "[^"]*"/org.jetbrains.kotlin.android" version "1.9.22"/' android/settings.gradle
+          cat android/settings.gradle
 
             # 加入依赖（锁定兼容版本）
       - name: 添加依赖库
