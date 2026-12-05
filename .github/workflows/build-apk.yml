@@ -49,7 +49,7 @@ jobs:
         run: |
           VERSION=$(grep '^version:' pubspec.yaml | awk '{print $2}' | cut -d'+' -f1)
           cat > version.json << EOF
-          {"version": "$VERSION", "url": "https://github.com/你的用户名/shortvideo-agent/releases/download/latest/app-release.apk", "note": "修复问题，优化体验"}
+          {"version": "$VERSION", "url": "https://github.com/zhinavai/shortvideo-agent/releases/download/latest/app-release.apk", "note": "修复问题，优化体验"}
           EOF
 
       - name: 上传APK
