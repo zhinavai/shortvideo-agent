@@ -1,6 +1,6 @@
 {
-  "config_version": 2,
-  "notice": "生成模型已升级至最新版本，文案质量更好了",
+  "config_version": 3,
+  "notice": "",
   "models": {
     "fast": {
       "model": "glm-4-flash",
@@ -11,17 +11,19 @@
     "vision": {
       "model": "glm-4v-flash",
       "free": true,
-      "desc": "图片/截帧分析",
+      " "desc": "图片/截帧分析",
       "fallback": null
     },
     "smart": {
       "model": "glm-4-air",
       "free": false,
+      "model_desc_placeholder": null,
       "desc": "复杂任务(档案生成/深度分析)",
       "fallback": "fast"
     }
   },
   "routing": {
+    "daily_writing": "comm_opt",
     "daily_writing": "fast",
     "image_analysis": "vision",
     "complex_task": "smart"
