@@ -6,13 +6,13 @@ import '../services/update_service.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
+
   @override
   State<SettingsPage> createState() => _SettingsPageState();
 }
 
 class _SettingsPageState extends State<SettingsPage> {
-  bool _freeOnly = false;
-  bool _loading = true;
+  String _pref = 'auto'; // auto / free_only / best
   final _keyCtrl = TextEditingController();
 
   @override
@@ -22,111 +22,103 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Future<void> _load() async {
-    final key = await getApiKey();
-    final free = await ModelConfig.getPref('free_only');
+    await ModelConfig.loadPref();
+    final key = await Storage.loadManualKey();
     if (!mounted) return;
     setState(() {
+      _pref = ModelConfig.pref;
       _keyCtrl.text = key ?? '';
-      _freeOnly = free == '1' || free == 'true';
-      _loading = false;
     });
+  }
+
+  Future<void> _setPref(String p) async {
+    setState(() => _pref = p);
+    await ModelConfig.savePref(p);
+    if (!mounted) return;
+    final label = p == 'free_only'
+        ? '只用免费模型'
+        : p == 'best'
+            ? '始终用最好的模型'
+            : '智能模式';
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text('✅ 已切换：$label')));
   }
 
   Future<void> _saveKey() async {
     final key = _keyCtrl.text.trim();
     if (key.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Key不能为空')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Key不能为空')));
       return;
     }
-    await Storage.saveApiKey(key);
+    await Storage.saveManualKey(key);
+    setManualKey(key);
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('✅ API Key已保存')));
-  }
-
-  Future<void> _setFreeOnly(bool v) async {
-    setState(() => _freeOnly = v);
-    await ModelConfig.savePref('free_only', value: v ? '1' : '0');
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(v ? '✅ 已开启：只用免费模型' : '✅ 已关闭：可用付费模型')));
-  }
-
-  Future<void> _checkUpdate() async {
-    ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('正在检查更新…')));
-    try {
-      final info = await UpdateService.checkUpdate();
-      if (!mounted) return;
-      if (info == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('✅ 已是最新版本')));
-      } else {
-        showDialog(
-          context: context,
-          builder: (_) => AlertDialog(
-            title: const Text('发现新版本'),
-            content: Text(info),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('知道了'),
-              ),
-            ],
-          ),
-        );
-      }
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('检查失败: $e')));
-    }
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('✅ API Key已保存')));
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) {
-      return const Scaffold(
-          body: Center(child: CircularProgressIndicator()));
-    }
+    final fastModel = ModelConfig.effectiveModel('daily_writing');
     return Scaffold(
       appBar: AppBar(title: const Text('设置')),
       body: ListView(
         padding: const EdgeInsets.all(12),
         children: [
-          // ── 模型设置卡片 ──
+          // ── 模型版本常驻显示（任务④）──
+          Card(
+            color: Theme.of(context).colorScheme.primaryContainer,
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(children: [
+                const Icon(Icons.auto_awesome, size: 20),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '当前模型版本：$fastModel（配置v${ModelConfig.version}）',
+                    style: const TextStyle(fontSize: 13),
+                  ),
+                ),
+              ]),
+            ),
+          ),
+          const SizedBox(height: 12),
+          // ── 模型偏好 ──
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('🧠 模型设置',
+                  const Text('🧠 模型偏好',
                       style:
                           TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(_freeOnly ? '仅免费模型' : '智能模式',
-                            style: const TextStyle(fontSize: 14)),
-                      ),
-                      Switch(value: _freeOnly, onChanged: _setFreeOnly),
-                    ],
+                  const SizedBox(height: 8),
+                  RadioListTile<String>(
+                    dense: true,
+                    value: 'auto',
+                    groupValue: _pref,
+                    title: const Text('智能模式', style: TextStyle(fontSize: 14)),
+                    subtitle: const Text('复杂任务自动用付费模型，更快更好',
+                        style: TextStyle(fontSize: 12)),
+                    onChanged: (v) => _setPref(v!),
                   ),
-                  Text(
-                    _freeOnly
-                        ? '当前只用免费模型（glm-4-flash系列）'
-                        : '复杂任务自动用付费模型（glm-4-air），更快更好',
-                    style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                  RadioListTile<String>(
+                    dense: true,
+                    value: 'free_only',
+                    groupValue: _pref,
+                    title: const Text('仅免费模型', style: TextStyle(fontSize: 14)),
+                    subtitle: const Text('只用glm-4-flash系列，不花钱',
+                        style: TextStyle(fontSize: 12)),
+                    onChanged: (v) => _setPref(v!),
                   ),
                 ],
               ),
             ),
           ),
           const SizedBox(height: 12),
-          // ── API Key卡片 ──
+          // ── API Key ──
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
@@ -147,42 +139,17 @@ class _SettingsPageState extends State<SettingsPage> {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      TextButton.icon(
-                        onPressed: _saveKey,
-                        icon: const Icon(Icons.save_outlined, size: 18),
-                        label: const Text('保存'),
-                      ),
-                      TextButton.icon(
-                        onPressed: () async {
-                          final key = await getApiKey();
-                          if (!mounted) return;
-                          showDialog(
-                            context: context,
-                            builder: (_) => AlertDialog(
-                              title: const Text('当前Key'),
-                              content: SelectableText(key ?? '未设置'),
-                              actions: [
-                                TextButton(
-                                  onPressed: () => Navigator.pop(context),
-                                  child: const Text('关闭'),
-                                ),
-                              ],
-                            ),
-                          );
-                        },
-                        icon: const Icon(Icons.visibility_outlined, size: 18),
-                        label: const Text('查看'),
-                      ),
-                    ],
+                  TextButton.icon(
+                    onPressed: _saveKey,
+                    icon: const Icon(Icons.save_outlined, size: 18),
+                    label: const Text('保存'),
                   ),
                 ],
               ),
             ),
           ),
           const SizedBox(height: 12),
-          // ── 关于卡片 ──
+          // ── 关于 ──
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
@@ -194,7 +161,7 @@ class _SettingsPageState extends State<SettingsPage> {
                           TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                   const SizedBox(height: 12),
                   FilledButton.icon(
-                    onPressed: _checkUpdate,
+                    onPressed: () => UpdateService.check(context),
                     icon: const Icon(Icons.system_update, size: 18),
                     label: const Text('检查更新'),
                   ),
