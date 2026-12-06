@@ -1,7 +1,8 @@
 name: shortvideo_agent
-description: 短视频Agent
+description: 短视频Agent - AI创作助手
 publish_to: 'none'
-version: 1.2.0+1
+version: 1.0.0+1
+
 environment:
   sdk: '>=3.0.0 <4.0.0'
 
@@ -9,13 +10,14 @@ dependencies:
   flutter:
     sdk: flutter
   http: ^1.2.0
-  shared_preferences: ^2.2.0
-  record: ^5.2.1
+  shared_preferences: ^2.2.2
   file_picker: ^6.0.0
   image_picker: ^1.0.4
-  package_info_plus: ^8.0.0
-  path_provider: ^2.1.0
-  open_filex: ^4.5.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^3.0.0
 
 flutter:
   uses-material-design: true
