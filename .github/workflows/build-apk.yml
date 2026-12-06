@@ -1,45 +1,47 @@
 name: Build APK
-on: workflow_dispatch:
+
+on: workflow_dispatch
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
+
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.24.0'
+          flutter-version: '3.24.5'
           channel: 'stable'
+
       # 生成项目骨架（不会覆盖仓库里已有的lib/和pubspec.yaml）
       - name: 生成项目骨架
         run: flutter create . --project-name shortvideo_agent --org com.example --platforms=android
-      - name: 修复安卓编译环境
-        run: |
-          sed -i 's/ext.kotlin_version = "[^"]*"/ext.kotlin_version = "2.0.20"/' android/build.gradle || true
-          sed -i -E 's/kotlin.android" version "[0-9.]+"/kotlin.android" version "2.0.20"/' android/settings.gradle
-          sed -i -E 's/org.jetbrains.kotlin.android" version "[0-9.]+"/org.jetbrains.kotlin.android" version "2.0.20"/' android/settings.gradle
-          sed -i -E 's/com.android.application" version "[0-9.]+"/com.android.application" version "8.7.0"/' android/settings.gradle
-          sed -i -E 's/compileSdk(Version)? *= .*/compileSdk = 35/' android/app/build.gradle
-          sed -i 's/gradle-[0-9.]*-all.zip/gradle-8.9-all.zip/' android/gradle/wrapper/gradle-wrapper.properties
+
       # 依赖以仓库里的 pubspec.yaml 为准
       - name: 安装依赖
         run: flutter pub get
+
       # 配置安卓权限和应用名
       - name: 配置安卓权限
         run: |
           sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n<uses-permission android:name="android.permission.RECORD_AUDIO"/>\n<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>\n\n<application|' android/app/src/main/AndroidManifest.xml
           sed -i 's|android:label="shortvideo_agent"|android:label="短视频Agent"|' android/app/src/main/AndroidManifest.xml
+
       - name: 编译APK（注入API Key）
         run: flutter build apk --release --dart-define=ZHIPU_API_KEY=${{ secrets.ZHIPU_API_KEY }}
+
       - name: 生成版本信息
         run: |
           VERSION=$(grep '^version:' pubspec.yaml | awk '{print $2}' | cut -d'+' -f1)
           cat > version.json << EOF
           {"version": "$VERSION", "url": "https://github.com/zhinavai/shortvideo-agent/releases/download/latest/app-release.apk", "note": "修复问题，优化体验"}
           EOF
+
       - name: 上传APK
         uses: actions/upload-artifact@v4
         with:
@@ -47,6 +49,7 @@ jobs:
           path: |
             build/app/outputs/flutter-apk/app-release.apk
             version.json
+
       - name: 发布到Releases
         uses: softprops/action-gh-release@v2
         with:
